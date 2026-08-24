@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="締切タイマー">
+<link rel="manifest" href="manifest.json">
+<title>締切タイマー</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}html,body{min-height:100%;background:#050505}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;color:#fff;min-height:100vh;padding:24px}
+.container{width:100%;max-width:760px;margin:auto}.header{text-align:center;margin:10px 0 28px}
+.header-title{font-size:.65rem;letter-spacing:.35em;color:#444}
+.add{display:block;width:100%;max-width:420px;margin:0 auto 24px;padding:14px;border:1px solid #333;border-radius:10px;background:#111;color:#fff}
+.list{display:grid;gap:12px}.empty{text-align:center;color:#444;font-size:.8rem;padding:45px 20px}
+.card{background:#0d0d0d;border:1px solid #202020;border-radius:14px;padding:18px}
+.card.urgent{border-color:#68402f}.card.overdue{border-color:#632b2b}
+.name{font-size:1rem;color:#ddd;margin-bottom:10px;word-break:break-word}.deadline{font-size:.68rem;color:#555;margin-bottom:16px}
+.count{font-size:clamp(1.8rem,8vw,3.4rem);font-weight:300;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
+.label{font-size:.58rem;letter-spacing:.2em;color:#444;margin-top:7px}.meta{display:flex;justify-content:space-between;margin-top:15px}
+.status{font-size:.62rem;letter-spacing:.12em;color:#555}.urgent .status{color:#9a6b54}.overdue .status{color:#a05050}
+.del{border:0;background:none;color:#333;font-size:.65rem}.del:hover{color:#888}
+.modal{display:none;position:fixed;inset:0;background:#000c;z-index:5;padding:20px;align-items:center;justify-content:center}.modal.on{display:flex}
+.form{width:100%;max-width:420px;background:#0d0d0d;border:1px solid #252525;border-radius:16px;padding:24px}
+.formtitle{text-align:center;font-size:.7rem;letter-spacing:.25em;color:#666;margin-bottom:26px}
+.form label{display:block;font-size:.72rem;color:#777;margin-bottom:7px}.form input,.form textarea{width:100%;background:#050505;border:1px solid #303030;border-radius:8px;color:#fff;padding:12px;margin-bottom:18px;outline:none}
+.form textarea{min-height:80px;resize:vertical}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.actions button{padding:13px;border-radius:8px;border:1px solid #333;background:#151515;color:#fff}.actions .save{background:#fff;color:#000;border-color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header"><div class="header-title">DEADLINE TIMER</div></div>
+<button class="add" id="add">＋ タスクを追加</button>
+<div class="list" id="list"></div>
+</div>
+<div class="modal" id="modal">
+<form class="form" id="form">
+<div class="formtitle">NEW TASK</div>
+<label>タスク名</label><input id="name" maxlength="100" placeholder="例：Instagram投稿を完成させる" required>
+<label>締切日時</label><input id="date" type="datetime-local" required>
+<label>メモ（任意）</label><textarea id="note" maxlength="500"></textarea>
+<div class="actions"><button type="button" id="cancel">キャンセル</button><button class="save">保存</button></div>
+</form>
+</div>
+<script>
+const KEY="deadlineTimerTasks",list=document.getElementById("list"),modal=document.getElementById("modal"),form=document.getElementById("form"),nameEl=document.getElementById("name"),dateEl=document.getElementById("date"),noteEl=document.getElementById("note");
+let tasks=[];try{tasks=JSON.parse(localStorage.getItem(KEY)||"[]")}catch{}
+const save=()=>localStorage.setItem(KEY,JSON.stringify(tasks));
+const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
+function openForm(){form.reset();let d=new Date(Date.now()+3600000);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());dateEl.value=d.toISOString().slice(0,16);modal.classList.add("on");nameEl.focus()}
+function fmt(ms){return new Intl.DateTimeFormat("ja-JP",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(new Date(ms))}
+function cd(ms){let s=Math.max(0,Math.floor(ms/1000)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;return d?`${d}日 ${String(h).padStart(2,"0")}時間 ${String(m).padStart(2,"0")}分 ${String(x).padStart(2,"0")}秒`:`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}`}
+function removeTask(id){tasks=tasks.filter(t=>t.id!==id);save();render()}
+function render(){
+ let now=Date.now();tasks.sort((a,b)=>a.deadline-b.deadline);
+ if(!tasks.length){list.innerHTML='<div class="empty">まだタスクがありません。<br>締切を追加してカウントダウンを始めよう。</div>';return}
+ list.innerHTML=tasks.map(t=>{let r=t.deadline-now,over=r<=0,urgent=!over&&r<=86400000,c=over?"overdue":urgent?"urgent":"";return `<div class="card ${c}"><div class="name">${esc(t.name)}</div><div class="deadline">DEADLINE　${fmt(t.deadline)}</div><div class="count">${over?"00:00:00":cd(r)}</div><div class="label">${over?"期限切れ":"REMAINING"}</div><div class="meta"><div class="status">${over?"DEADLINE PASSED":urgent?"24時間以内":"COUNTDOWN"}</div><button class="del" onclick="removeTask('${t.id}')">削除</button></div></div>`}).join("")
+}
+document.getElementById("add").onclick=openForm;
+document.getElementById("cancel").onclick=()=>modal.classList.remove("on");
+modal.onclick=e=>{if(e.target===modal)modal.classList.remove("on")};
+form.onsubmit=e=>{e.preventDefault();let ts=new Date(dateEl.value).getTime();if(!nameEl.value.trim()||!Number.isFinite(ts))return;tasks.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),name:nameEl.value.trim(),deadline:ts,note:noteEl.value.trim()});save();modal.classList.remove("on");render()};
+render();setInterval(render,1000);
+</script>
+</body>
+</html>
