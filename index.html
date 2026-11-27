@@ -57,6 +57,15 @@ body{padding:clamp(16px,4vw,32px)}
 .form input,.form textarea{background:#f8fafc;border:1px solid #b8c7d9;color:#172b45;font-size:16px}.form input:focus,.form textarea:focus{outline:2px solid #2563eb}
 .actions button{background:#edf2f7;color:#172b45;border:0;font-size:.9rem}.actions .save{background:#2563eb;color:white}
 button:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
+
+.goals{margin-top:20px;padding-top:16px;border-top:1px solid #dbe5f0}
+.goals .progress-fill{background:#16845b!important}.goals .progress-value{color:#16845b;font-weight:800}
+.goal-row{display:flex;align-items:center;gap:10px;min-height:48px;border-bottom:1px solid #e5eaf0}
+.goal-row label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;overflow-wrap:anywhere;font-size:.92rem;cursor:pointer}
+.goal-row input{width:22px;height:22px;flex:none;accent-color:#16845b}.goal-row input:checked+span{text-decoration:line-through;color:#64748b}
+.goal-action{border:0;background:transparent;color:#53657b;padding:10px 5px;font-size:.8rem;cursor:pointer}
+.goal-add{margin-top:12px;border:1px dashed #93b4e7;border-radius:10px;background:#f4f8ff;color:#1d4ed8;padding:12px;width:100%;font-weight:700;cursor:pointer}
+.goal-empty{font-size:.82rem;color:#53657b;margin:12px 0}
 </style>
 </head>
 <body>
@@ -83,6 +92,18 @@ function openForm(){form.reset();let d=new Date(Date.now()+3600000);d.setMinutes
 function fmt(ms){return new Intl.DateTimeFormat("ja-JP",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(new Date(ms))}
 function cd(ms){let s=Math.max(0,Math.floor(ms/1000)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;return d?`${d}日 ${String(h).padStart(2,"0")}時間 ${String(m).padStart(2,"0")}分 ${String(x).padStart(2,"0")}秒`:`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}`}
 function removeTask(id){tasks=tasks.filter(t=>t.id!==id);save();render()}
+function changeGoal(id,index,action){
+ const t=tasks.find(t=>t.id===id);if(!t)return;
+ t.goals=Array.isArray(t.goals)?t.goals:[];
+ if(action==="add"){const value=prompt("小目標を入力");if(!value||!value.trim())return;t.goals.push({name:value.trim().slice(0,200),done:false})}
+ else if(!t.goals[index])return;
+ else if(action==="toggle")t.goals[index].done=!t.goals[index].done;
+ else if(action==="edit"){const value=prompt("小目標を編集",t.goals[index].name);if(!value||!value.trim())return;t.goals[index].name=value.trim().slice(0,200)}
+ else if(action==="delete"){if(!confirm("この小目標を削除しますか？"))return;t.goals.splice(index,1)}
+ save();render();
+}
+list.addEventListener("click",e=>{const b=e.target.closest("button[data-goal-action]");if(b)changeGoal(b.closest(".card").dataset.taskId,Number(b.dataset.index),b.dataset.goalAction)});
+list.addEventListener("change",e=>{if(e.target.matches("input[data-goal-index]"))changeGoal(e.target.closest(".card").dataset.taskId,Number(e.target.dataset.goalIndex),"toggle")});
 function render(){
  let now=Date.now();
  tasks.sort((a,b)=>a.deadline-b.deadline);
@@ -111,7 +132,10 @@ function render(){
      ?"このタスクに使える時間を100%消費しました"
      :`このタスクに使える時間の ${percent.toFixed(4)}% を消費`;
 
-   return `<div class="card ${c}">
+   const goals=Array.isArray(t.goals)?t.goals:[];
+   const done=goals.filter(g=>g.done).length;
+   const completion=goals.length?Math.round(done/goals.length*100):0;
+   return `<div class="card ${c}" data-task-id="${esc(t.id)}">
      <div class="name">${esc(t.name)}</div>
      <div class="deadline">締切　${fmt(t.deadline)}</div>
      <div class="count">${remaining}</div>
@@ -128,6 +152,14 @@ function render(){
        <div class="consumed">${consumed}</div>
      </div>
 
+     <section class="goals">
+       <div class="progress-head"><span>作業の達成率</span><span class="progress-value">${goals.length?completion+"%":"未設定"}</span></div>
+       <div class="progress-bar" role="progressbar" aria-label="作業の達成率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${completion}"><div class="progress-fill" style="width:${completion}%"></div></div>
+       <div class="consumed">${done} / ${goals.length} 項目完了</div>
+       ${goals.map((g,i)=>`<div class="goal-row"><label><input type="checkbox" data-goal-index="${i}" ${g.done?"checked":""}><span>${esc(g.name)}</span></label><button type="button" class="goal-action" data-goal-action="edit" data-index="${i}">編集</button><button type="button" class="goal-action" data-goal-action="delete" data-index="${i}">削除</button></div>`).join("")}
+       ${goals.length?"":'<div class="goal-empty">小目標を追加して作業の進み具合を管理できます。</div>'}
+       <button type="button" class="goal-add" data-goal-action="add">＋ 小目標を追加</button>
+     </section>
      <div class="meta">
        <div class="status">${status}</div>
        <button class="del" onclick="removeTask('${t.id}')">削除</button>
@@ -139,7 +171,22 @@ document.getElementById("add").onclick=openForm;
 document.getElementById("cancel").onclick=()=>modal.classList.remove("on");
 modal.onclick=e=>{if(e.target===modal)modal.classList.remove("on")};
 form.onsubmit=e=>{e.preventDefault();let ts=new Date(dateEl.value).getTime();if(!nameEl.value.trim()||!Number.isFinite(ts))return;tasks.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),name:nameEl.value.trim(),deadline:ts,createdAt:Date.now(),note:noteEl.value.trim()});save();modal.classList.remove("on");render()};
-render();setInterval(render,1000);
+render();setInterval(()=>{
+ const now=Date.now();
+ for(const card of list.querySelectorAll(".card")){
+ const t=tasks.find(t=>t.id===card.dataset.taskId);if(!t)continue;
+ const r=t.deadline-now,over=r<=0,urgent=!over&&r<=86400000;
+ card.classList.toggle("overdue",over);card.classList.toggle("urgent",urgent);
+ card.querySelector(".count").textContent=over?"00:00:00":cd(r);
+ card.querySelector(".label").textContent=over?"期限切れ":"残り時間";
+ card.querySelector(".status").textContent=over?"期限切れ":urgent?"24時間以内":"進行中";
+ const start=t.createdAt||now,p=Math.min(100,Math.max(0,(now-start)/Math.max(1,t.deadline-start)*100));
+ const time=card.querySelector(".progress-wrap");
+ time.querySelector(".progress-value").textContent=p.toFixed(4)+"%";
+ time.querySelector(".progress-fill").style.width=p+"%";
+ time.querySelector(".consumed").textContent=over?"このタスクに使える時間を100%消費しました":"このタスクに使える時間の "+p.toFixed(4)+"% を消費";
+ }
+},1000);
 </script>
 </body>
 </html>
